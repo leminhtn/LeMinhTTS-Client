@@ -3,7 +3,7 @@
 ; Offline Setup Installer with Wizard, Progress, Desktop Shortcut, and Uninstaller
 
 #define MyAppName "LeMinhTTS V3"
-#define MyAppVersion "3.0.0"
+#define MyAppVersion "3.0.1"
 #define MyAppPublisher "Lê Minh"
 #define MyAppExeName "LeMinhTTS V3.exe"
 

@@ -857,6 +857,66 @@ def bypass_video_copyright(
 # 6. TẢI VIDEO (Video Downloader - yt-dlp)
 # =========================================================================
 
+def _build_ytdlp_options(
+    output_dir: str,
+    quality: str,
+) -> tuple[dict[str, Any], list[str]]:
+    """Return (ydl_opts dict, equivalent CLI flags) for a given quality preset."""
+    opts: dict[str, Any] = {
+        "outtmpl": os.path.join(output_dir, "%(title).150B.%(ext)s"),
+        "noprogress": False,
+        "quiet": True,
+        "no_warnings": True,
+    }
+    cli_flags: list[str] = ["--newline"]
+
+    ffmpeg_path = get_ffmpeg_path()
+    if ffmpeg_path and os.path.isfile(ffmpeg_path):
+        opts["ffmpeg_location"] = ffmpeg_path
+        cli_flags.extend(["--ffmpeg-location", ffmpeg_path])
+
+    if "Video tốt nhất" in quality:
+        opts["format_sort"] = ["vcodec:h264", "res", "acodec:m4a"]
+        opts["format"] = "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best"
+        opts["merge_output_format"] = "mp4"
+        cli_flags.extend(["-S", "vcodec:h264,res,acodec:m4a"])
+        cli_flags.extend(["-f", opts["format"], "--merge-output-format", "mp4"])
+    elif "1080p" in quality:
+        opts["format_sort"] = ["vcodec:h264", "res", "acodec:m4a"]
+        opts["format"] = "bestvideo[ext=mp4][height<=1080]+bestaudio[ext=m4a]/best[ext=mp4][height<=1080]/best"
+        opts["merge_output_format"] = "mp4"
+        cli_flags.extend(["-S", "vcodec:h264,res,acodec:m4a"])
+        cli_flags.extend(["-f", opts["format"], "--merge-output-format", "mp4"])
+    elif "720p" in quality:
+        opts["format_sort"] = ["vcodec:h264", "res", "acodec:m4a"]
+        opts["format"] = "bestvideo[ext=mp4][height<=720]+bestaudio[ext=m4a]/best[ext=mp4][height<=720]/best"
+        opts["merge_output_format"] = "mp4"
+        cli_flags.extend(["-S", "vcodec:h264,res,acodec:m4a"])
+        cli_flags.extend(["-f", opts["format"], "--merge-output-format", "mp4"])
+    elif "MP3" in quality:
+        opts["format"] = "bestaudio/best"
+        opts["postprocessors"] = [
+            {
+                "key": "FFmpegExtractAudio",
+                "preferredcodec": "mp3",
+                "preferredquality": "0",
+            }
+        ]
+        cli_flags.extend(["-x", "--audio-format", "mp3", "--audio-quality", "0"])
+    elif "M4A" in quality:
+        opts["format"] = "bestaudio[ext=m4a]/bestaudio"
+        opts["postprocessors"] = [
+            {
+                "key": "FFmpegExtractAudio",
+                "preferredcodec": "m4a",
+            }
+        ]
+        cli_flags.extend(["-f", "bestaudio[ext=m4a]/bestaudio", "-x", "--audio-format", "m4a"])
+
+    cli_flags.extend(["-o", opts["outtmpl"]])
+    return opts, cli_flags
+
+
 def download_videos_ytdlp(
     urls: list[str],
     output_dir: str,
@@ -865,16 +925,81 @@ def download_videos_ytdlp(
     log_cb: Callable[[str], None] | None = None,
     cancel_check: Callable[[], bool] | None = None,
 ) -> tuple[bool, str]:
-    """Download video/audio from URL list using yt-dlp."""
+    """Download video/audio from URL list using yt-dlp Python library (with CLI fallback)."""
     clean_urls = [u.strip() for u in urls if u.strip() and not u.strip().startswith("#")]
     if not clean_urls:
         return False, "Danh sách liên kết tải về trống!"
     if not os.path.isdir(output_dir):
         os.makedirs(output_dir, exist_ok=True)
 
-    ytdlp = get_ytdlp_path()
     total_urls = len(clean_urls)
     success_count = 0
+    base_opts, cli_flags = _build_ytdlp_options(output_dir, quality)
+
+    try:
+        import yt_dlp  # type: ignore[import-untyped]
+        has_ytdlp_module = True
+    except ImportError:
+        has_ytdlp_module = False
+
+    if has_ytdlp_module:
+        class _YtdlpLogger:
+            def debug(self, msg: str) -> None:
+                pass
+
+            def info(self, msg: str) -> None:
+                pass
+
+            def warning(self, msg: str) -> None:
+                pass
+
+            def error(self, msg: str) -> None:
+                if log_cb:
+                    log_cb(f"  ⚠️ {msg}")
+
+        for idx, url in enumerate(clean_urls):
+            if cancel_check and cancel_check():
+                return False, "Đã hủy tải video."
+
+            if log_cb:
+                log_cb(f"[{idx+1}/{total_urls}] Đang tải: {url}...")
+
+            def _progress_hook(d: dict[str, Any]) -> None:
+                if cancel_check and cancel_check():
+                    raise yt_dlp.utils.DownloadCancelled("User cancelled")
+                if d.get("status") == "downloading" and progress_cb:
+                    total_bytes = d.get("total_bytes") or d.get("total_bytes_estimate") or 0
+                    downloaded = d.get("downloaded_bytes") or 0
+                    if total_bytes > 0:
+                        single_pct = (downloaded / total_bytes) * 100.0
+                        overall_pct = ((idx + (single_pct / 100.0)) / total_urls) * 100.0
+                        progress_cb(min(99.9, overall_pct))
+
+            opts = dict(base_opts)
+            opts["logger"] = _YtdlpLogger()
+            opts["progress_hooks"] = [_progress_hook]
+
+            try:
+                with yt_dlp.YoutubeDL(opts) as ydl:
+                    ret = ydl.download([url])
+                if ret == 0:
+                    success_count += 1
+                    if log_cb:
+                        log_cb(f"[{idx+1}/{total_urls}] ✅ Tải thành công!")
+            except yt_dlp.utils.DownloadCancelled:
+                return False, "Đã hủy tải video."
+            except Exception as e:
+                if log_cb:
+                    log_cb(f"[{idx+1}/{total_urls}] ❌ Lỗi: {e}")
+
+        if progress_cb:
+            progress_cb(100.0)
+        if success_count > 0:
+            return True, f"Đã tải xong {success_count}/{total_urls} video vào: {output_dir}"
+        return False, "Tải video thất bại cho tất cả các đường dẫn."
+
+    # Fallback: CLI binary (when yt_dlp module is unavailable)
+    ytdlp = get_ytdlp_path()
     progress_pattern = re.compile(r"\[download\]\s+(\d+\.\d+)%")
 
     for idx, url in enumerate(clean_urls):
@@ -884,23 +1009,7 @@ def download_videos_ytdlp(
         if log_cb:
             log_cb(f"[{idx+1}/{total_urls}] Đang tải: {url}...")
 
-        cmd = [ytdlp, "--newline"]
-        if "Video tốt nhất" in quality:
-            cmd.extend(["-S", "vcodec:h264,res,acodec:m4a"])
-            cmd.extend(["-f", "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best", "--merge-output-format", "mp4"])
-        elif "1080p" in quality:
-            cmd.extend(["-S", "vcodec:h264,res,acodec:m4a"])
-            cmd.extend(["-f", "bestvideo[ext=mp4][height<=1080]+bestaudio[ext=m4a]/best[ext=mp4][height<=1080]/best", "--merge-output-format", "mp4"])
-        elif "720p" in quality:
-            cmd.extend(["-S", "vcodec:h264,res,acodec:m4a"])
-            cmd.extend(["-f", "bestvideo[ext=mp4][height<=720]+bestaudio[ext=m4a]/best[ext=mp4][height<=720]/best", "--merge-output-format", "mp4"])
-        elif "MP3" in quality:
-            cmd.extend(["-x", "--audio-format", "mp3", "--audio-quality", "0"])
-        elif "M4A" in quality:
-            cmd.extend(["-f", "bestaudio[ext=m4a]/bestaudio", "-x", "--audio-format", "m4a"])
-
-        cmd.extend(["-o", os.path.join(output_dir, "%(title).150B.%(ext)s")])
-        cmd.append(url)
+        cmd = [ytdlp, *cli_flags, url]
 
         proc = subprocess.Popen(
             cmd,
@@ -922,6 +1031,9 @@ def download_videos_ytdlp(
                     single_pct = float(match.group(1))
                     overall_pct = ((idx + (single_pct / 100.0)) / total_urls) * 100.0
                     progress_cb(min(99.9, overall_pct))
+                elif "ERROR:" in line or "error:" in line:
+                    if log_cb:
+                        log_cb(f"  ⚠️ {line.strip()}")
 
         proc.wait()
         if proc.returncode == 0:
@@ -935,7 +1047,7 @@ def download_videos_ytdlp(
 
 
 def update_ytdlp_binary(log_cb: Callable[[str], None] | None = None) -> tuple[bool, str]:
-    """Run self-update on yt-dlp binary."""
+    """Run self-update on yt-dlp binary, falling back to bundled yt_dlp version."""
     ytdlp = get_ytdlp_path()
     try:
         if log_cb:
@@ -952,6 +1064,13 @@ def update_ytdlp_binary(log_cb: Callable[[str], None] | None = None) -> tuple[bo
         stdout, stderr = proc.communicate()
         if proc.returncode == 0:
             return True, stdout.strip() or "yt-dlp đã được cập nhật lên phiên bản mới nhất!"
+        if "uv trampoline" in (stderr or "") or "uv trampoline" in (stdout or ""):
+            try:
+                import yt_dlp  # type: ignore[import-untyped]
+                ver = getattr(yt_dlp.version, "__version__", "unknown")
+                return True, f"Đang dùng thư viện yt-dlp tích hợp sẵn (phiên bản {ver})."
+            except ImportError:
+                pass
         return False, stderr.strip() or "Cập nhật yt-dlp thất bại."
     except FileNotFoundError:
         return False, "Không tìm thấy tập tin yt-dlp.exe!"
