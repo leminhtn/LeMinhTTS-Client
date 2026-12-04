@@ -147,7 +147,7 @@ def main() -> None:
         size_mb = setup_file.stat().st_size / (1024 * 1024)
         print(f"\n📁 File bộ cài đặt đã tạo thành công: {setup_file.name} ({size_mb:.1f} MB)")
     
-    release_url = f"https://github.com/leminhvdm-app/LeMinhTTS/releases/new?tag={tag_name}&title={display_title}"
+    release_url = f"https://github.com/leminhtn/LeMinhTTS-Client/releases/new?tag={tag_name}&title={display_title}"
     print(f"\n🌐 Đang mở trang phát hành GitHub Release trên trình duyệt: {release_url}")
     print("👉 Bạn chỉ cần KÉO THẢ file trong thư mục 'dist' vào ô Attach Binaries và bấm 'Publish Release' là xong!")
 

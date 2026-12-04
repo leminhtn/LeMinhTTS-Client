@@ -21,7 +21,7 @@ from vienetts_app import __version__
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_REPO = "leminhvdm-app/LeMinhTTS"
+DEFAULT_REPO = "leminhtn/LeMinhTTS-Client"
 
 
 def parse_version_tuple(ver_str: str) -> tuple[int, ...]:
@@ -48,8 +48,9 @@ class UpdateController(QObject):
         super().__init__(parent)
         self._settings = settings if settings is not None else QSettings("LeMinhTTS", "Updater")
         self._github_repo: str = str(self._settings.value("github_repo", DEFAULT_REPO)).strip()
-        if not self._github_repo:
+        if not self._github_repo or self._github_repo == "leminhvdm-app/LeMinhTTS":
             self._github_repo = DEFAULT_REPO
+            self._settings.setValue("github_repo", DEFAULT_REPO)
 
         self._status_message: str = ""
         self._is_checking: bool = False
