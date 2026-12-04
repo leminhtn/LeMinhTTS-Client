@@ -188,7 +188,7 @@ ApplicationWindow {
                                     Label {
                                         id: vLabel
                                         anchors.centerIn: parent
-                                        text: Qt.application.displayName.replace("LeMinhTTS ", "")
+                                        text: Qt.application.displayName.replace(/^LeMinhTTS[_ ]/, "")
                                         color: Theme.accent
                                         font.family: Theme.fontFamily
                                         font.pixelSize: Theme.fontSizeXs

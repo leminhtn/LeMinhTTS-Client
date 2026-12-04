@@ -1140,3 +1140,23 @@ def test_ready_managed_install_initializes_without_hub_access(tmp_path, monkeypa
         name for name in sys.modules if name.startswith("huggingface_hub")
     } - hub_modules_before
     assert not new_hub_modules
+
+
+def test_seed_default_voices_populates_once_and_respects_deletions(tmp_path: Path) -> None:
+    from vienetts_app.core.engine import seed_default_voices
+
+    voices_dir = tmp_path / "voices"
+    added = seed_default_voices(voices_dir)
+    assert added == 4
+    names = saved_voice_names(voices_dir)
+    assert set(names) == {"Lê Đức", "Thủy Tiên", "Lê Nghĩa", "Linh Rewei"}
+
+    # Calling again is a no-op (even if a user deletes one voice)
+    voices_json = voices_dir / "voices.json"
+    payload = json.loads(voices_json.read_text(encoding="utf-8"))
+    del payload["presets"]["Lê Đức"]
+    voices_json.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+
+    assert seed_default_voices(voices_dir) == 0
+    assert "Lê Đức" not in saved_voice_names(voices_dir)
+

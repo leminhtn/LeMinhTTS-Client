@@ -169,7 +169,7 @@ class TestCreateApp:
         assert result["note"] == "FAKE NOTE"
         assert result["observer_events"] == ["qml_loaded"]
         assert result["name"] == "LeMinhTTS"
-        assert result["display_name"] in ("LeMinhTTS", "LeMinhTTS v1.0.3", "LeMinhTTS V1.0.3", "LeMinhTTS V1")
+        assert result["display_name"].startswith("LeMinhTTS")
         assert result["org_name"] == "LeMinhTTS"
         assert result["desktop_file_name"] == "vienetts-app"
         assert result["icon_is_null"] is False

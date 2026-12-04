@@ -37,8 +37,7 @@ from PyInstaller.utils.hooks import collect_all, collect_data_files, collect_sub
 REPO = Path(SPECPATH).parent
 sys.path.insert(0, str(REPO / "src"))
 from vienetts_app import __version__
-major = __version__.split(".")[0] if "." in __version__ else __version__
-APP_NAME = f"LeMinhTTS V{major}"
+APP_NAME = f"LeMinhTTS_V{__version__}"
 
 datas = [
     # (source, dest-inside-bundle) — keep the in-package layout app.py expects

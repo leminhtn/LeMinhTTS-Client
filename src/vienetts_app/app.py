@@ -26,6 +26,8 @@ from PySide6.QtQuick import QQuickItem, QQuickWindow, QSGRendererInterface
 from PySide6.QtQuickControls2 import QQuickStyle
 
 from vienetts_app import __version__
+from vienetts_app.core.engine import seed_default_voices
+from vienetts_app.core.settings import default_data_dir
 from vienetts_app.features.licensing import LicenseController
 from vienetts_app.ui.audiobook_controller import AudiobookController
 from vienetts_app.ui.bridge import ShellBridge
@@ -245,8 +247,7 @@ def create_app(
 
     app.setApplicationName("LeMinhTTS")
     app.setApplicationVersion(__version__)
-    major = __version__.split(".")[0] if "." in __version__ else __version__
-    app.setApplicationDisplayName(f"LeMinhTTS V{major}")
+    app.setApplicationDisplayName(f"LeMinhTTS_V{__version__}")
     app.setOrganizationName("LeMinhTTS")
     app.setOrganizationDomain("leminhtts.ai")
     app.setDesktopFileName("vienetts-app")
@@ -264,7 +265,11 @@ def create_app(
     # setContextProperty does NOT take ownership: keep a Python reference on
     # the engine or the bridge is garbage-collected and QML sees `null`.
     engine._bridge = bridge  # noqa: SLF001 — lifetime anchor, see comment
-    controller = AppController() if controller_factory is None else controller_factory()
+    if controller_factory is None:
+        seed_default_voices(default_data_dir() / "voices")
+        controller = AppController()
+    else:
+        controller = controller_factory()
     engine.rootContext().setContextProperty("controller", controller)
     engine._controller = controller  # noqa: SLF001 — lifetime anchor, see comment
     # PlaybackController construction is lazy (no QtMultimedia objects until

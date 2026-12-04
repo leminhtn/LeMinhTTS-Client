@@ -177,19 +177,17 @@ class UpdateController(QObject):
                 self._download_asset_url = ""
                 self._download_asset_name = ""
 
-            major = __version__.split(".")[0] if "." in __version__ else __version__
             if remote_tuple > current_tuple:
                 self._is_update_available = True
                 self._status_message = f"Đã có phiên bản mới: V{remote_ver_str}"
             else:
                 self._is_update_available = False
-                self._status_message = f"Bạn đang sử dụng phiên bản mới nhất (V{major})"
+                self._status_message = f"Bạn đang sử dụng phiên bản mới nhất (V{__version__})"
 
         except urllib.error.HTTPError as e:
-            major = __version__.split(".")[0] if "." in __version__ else __version__
             if e.code == 404:
                 self._is_update_available = False
-                self._status_message = f"Bạn đang sử dụng phiên bản mới nhất (V{major})"
+                self._status_message = f"Bạn đang sử dụng phiên bản mới nhất (V{__version__})"
             else:
                 self._status_message = f"Lỗi máy chủ cập nhật ({e.code})"
             logger.warning("GitHub update check HTTP error: %s", e)

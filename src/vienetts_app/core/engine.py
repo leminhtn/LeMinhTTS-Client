@@ -374,6 +374,69 @@ def saved_voice_names(voices_dir: str | Path, asset_path: Path | None = None) ->
     return [name for name in persisted if name not in sdk_names]
 
 
+def _default_bundled_voices_path() -> Path:
+    return Path(__file__).resolve().parent.parent / "ui" / "assets" / "default_voices.json"
+
+
+def seed_default_voices(
+    voices_dir: str | Path,
+    default_asset_path: Path | None = None,
+) -> int:
+    """Seed bundled custom voices into ``<voices_dir>/voices.json`` once on fresh installs.
+
+    Returns the number of newly added voices. Uses a marker file so if a user
+    explicitly deletes a seeded voice later, it is not re-added on next startup.
+    """
+    target_dir = Path(voices_dir)
+    marker = target_dir / ".default_voices_seeded_v1"
+    if marker.is_file():
+        return 0
+
+    asset = _default_bundled_voices_path() if default_asset_path is None else Path(default_asset_path)
+    bundled = _read_voices_json(asset)
+    if not bundled:
+        return 0
+
+    target_dir.mkdir(parents=True, exist_ok=True)
+    voices_path = target_dir / VOICES_FILENAME
+    existing_payload: dict[str, Any] = {}
+    if voices_path.is_file():
+        try:
+            loaded = json.loads(voices_path.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                existing_payload = loaded
+        except (OSError, json.JSONDecodeError):
+            existing_payload = {}
+
+    presets = existing_payload.get("presets")
+    if not isinstance(presets, dict):
+        presets = {}
+
+    added = 0
+    for name, entry in bundled.items():
+        if name not in presets:
+            presets[name] = entry
+            added += 1
+
+    if added > 0 or not voices_path.is_file():
+        existing_payload["presets"] = presets
+        temp = voices_path.with_name(voices_path.name + ".tmp")
+        try:
+            temp.write_text(json.dumps(existing_payload, ensure_ascii=False), encoding="utf-8")
+            os.replace(temp, voices_path)
+        except Exception as exc:  # noqa: BLE001
+            with contextlib.suppress(OSError):
+                temp.unlink(missing_ok=True)
+            logger.warning("Failed to seed default voices into %s: %s", voices_path, exc)
+            return 0
+
+    with contextlib.suppress(OSError):
+        marker.write_text("1", encoding="utf-8")
+    if added:
+        logger.info("Seeded %d built-in custom voice(s) into %s", added, voices_path)
+    return added
+
+
 class TTSEngine:
     """Thin wrapper enforcing single-instance ownership + actionable errors."""
 

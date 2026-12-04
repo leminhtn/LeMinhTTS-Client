@@ -87,8 +87,8 @@ def main() -> None:
             clean_ver = f"{parts[0]}.{parts[1]}.0"
 
     major = clean_ver.split(".")[0]
-    display_title = f"LeMinhTTS V{major}"
-    setup_name = f"LeMinhTTS_V{major}_Setup.exe"
+    display_title = f"LeMinhTTS_V{clean_ver}"
+    setup_name = f"LeMinhTTS_V{clean_ver}_Setup.exe"
 
     print(f"\n🎯 Chuẩn bị phát hành: Phiên bản {clean_ver} ({display_title})")
     print("-" * 60)

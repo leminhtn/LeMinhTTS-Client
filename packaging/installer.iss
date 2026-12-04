@@ -2,10 +2,10 @@
 ; Application: LeMinhTTS V1
 ; Offline Setup Installer with Wizard, Progress, Desktop Shortcut, and Uninstaller
 
-#define MyAppName "LeMinhTTS V3"
+#define MyAppName "LeMinhTTS_V3.0.1"
 #define MyAppVersion "3.0.1"
 #define MyAppPublisher "Lê Minh"
-#define MyAppExeName "LeMinhTTS V3.exe"
+#define MyAppExeName "LeMinhTTS_V3.0.1.exe"
 
 [Setup]
 ; App Identity
@@ -23,7 +23,7 @@ AllowNoIcons=yes
 
 ; Output Configuration
 OutputDir=..\dist
-OutputBaseFilename=LeMinhTTS_V3_Setup
+OutputBaseFilename=LeMinhTTS_V3.0.1_Setup
 SetupIconFile=..\icon_app.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 
@@ -49,9 +49,13 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 
+[InstallDelete]
+Type: files; Name: "{app}\LeMinhTTS*.exe"
+Type: files; Name: "{autodesktop}\LeMinhTTS*.lnk"
+
 [Files]
 ; Copy all bundled distribution files including ONNX models, Qt runtime, and tools (ffmpeg, ffprobe, yt-dlp)
-Source: "..\dist\LeMinhTTS V3\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\dist\LeMinhTTS_V3.0.1\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; IconFilename: "{app}\{#MyAppExeName}"

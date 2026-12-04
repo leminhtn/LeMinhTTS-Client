@@ -38,10 +38,9 @@ def bump_version(new_version: str) -> None:
         print(f"Error: Invalid version format '{new_version}'. Expected format like V3, 3, 2.1, or 2.1.0")
         sys.exit(1)
 
-    major = parts[0]
-    display_title = f"LeMinhTTS V{major}"
-    setup_name = f"LeMinhTTS_V{major}_Setup"
-    exe_name = f"LeMinhTTS V{major}.exe"
+    display_title = f"LeMinhTTS_V{clean_ver}"
+    setup_name = f"LeMinhTTS_V{clean_ver}_Setup"
+    exe_name = f"LeMinhTTS_V{clean_ver}.exe"
 
     print(f"Bumping version to: {clean_ver} (Display: {display_title})")
 

@@ -448,7 +448,7 @@ class OcrController(QObject):
     
     <!-- Libraries for Client-side Export -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
 
     <style>
         :root {{
@@ -924,7 +924,142 @@ class OcrController(QObject):
             }}
         }}
 
-        // 3. Xuất Excel (.xlsx)
+        // 3. Xuất Excel (.xlsx) - Giữ đầy đủ khung viền bảng, tiêu đề & định dạng
+        function _thinBorder() {{
+            const b = {{ style: "thin", color: {{ rgb: "334155" }} }};
+            return {{ top: b, bottom: b, left: b, right: b }};
+        }}
+
+        function _styleTableSheet(tableEl) {{
+            const ws = XLSX.utils.table_to_sheet(tableEl, {{ raw: false }});
+            if (!ws["!ref"]) return ws;
+            const range = XLSX.utils.decode_range(ws["!ref"]);
+            const trs = tableEl.querySelectorAll("tr");
+            const colWidths = new Array(range.e.c + 1).fill(8);
+
+            for (let r = range.s.r; r <= range.e.r; r++) {{
+                const tr = trs[r] || null;
+                const isHeaderRow = tr ? (tr.closest("thead") !== null || tr.querySelectorAll("th").length > 0) : (r === 0);
+                let rowHasRed = false;
+                let rowIsBold = false;
+                if (tr) {{
+                    const trStyle = (tr.getAttribute("style") || "").toLowerCase();
+                    if (trStyle.includes("red") || trStyle.includes("#d") || trStyle.includes("#e") || trStyle.includes("#f") || trStyle.includes("rgb(2")) rowHasRed = true;
+                    if (trStyle.includes("bold")) rowIsBold = true;
+                }}
+
+                for (let c = range.s.c; c <= range.e.c; c++) {{
+                    const addr = XLSX.utils.encode_cell({{ r: r, c: c }});
+                    if (!ws[addr]) {{
+                        ws[addr] = {{ t: "s", v: "" }};
+                    }} else if (ws[addr].t === "z" || ws[addr].v === undefined) {{
+                        // SheetJS marks empty <td> as type 'z' (stub) which skips XML/border output
+                        ws[addr].t = "s";
+                        ws[addr].v = "";
+                    }}
+                    const cell = ws[addr];
+                    const valStr = cell.v !== undefined && cell.v !== null ? String(cell.v) : "";
+                    const isNum = cell.t === "n";
+
+                    // Check cell-level DOM style if available
+                    let cellBold = isHeaderRow || rowIsBold;
+                    let cellRed = rowHasRed;
+                    if (tr && tr.children[c]) {{
+                        const td = tr.children[c];
+                        const tdStyle = (td.getAttribute("style") || "").toLowerCase();
+                        const comp = window.getComputedStyle(td);
+                        if (td.tagName === "TH" || td.querySelector("strong, b") || parseInt(comp.fontWeight, 10) >= 600 || tdStyle.includes("bold")) {{
+                            cellBold = true;
+                        }}
+                        if (tdStyle.includes("red") || (comp.color && /^rgb\(\s*2\d\d/.test(comp.color) && !/^rgb\(\s*255\s*,\s*255/.test(comp.color))) {{
+                            cellRed = true;
+                        }}
+                    }}
+
+                    cell.s = {{
+                        border: _thinBorder(),
+                        font: {{
+                            name: "Arial",
+                            sz: 11,
+                            bold: cellBold,
+                            color: {{ rgb: cellRed ? "DC2626" : "0F172A" }}
+                        }},
+                        alignment: {{
+                            vertical: "center",
+                            horizontal: isHeaderRow ? "center" : (isNum ? "right" : "left"),
+                            wrapText: true
+                        }}
+                    }};
+                    if (isHeaderRow) {{
+                        cell.s.fill = {{ fgColor: {{ rgb: "E2E8F0" }} }};
+                    }}
+
+                    // Auto column width
+                    const lines = valStr.split("\\n");
+                    const maxLineLen = lines.reduce((m, s) => Math.max(m, s.trim().length), 0);
+                    colWidths[c] = Math.min(45, Math.max(colWidths[c], maxLineLen + 3));
+                }}
+            }}
+            ws["!cols"] = colWidths.map(w => ({{ wch: w }}));
+            return ws;
+        }}
+
+        function _appendStyledTableToSheet(ws, tableEl, startRow, maxCols) {{
+            const tWs = _styleTableSheet(tableEl);
+            if (!tWs["!ref"]) return startRow;
+            const range = XLSX.utils.decode_range(tWs["!ref"]);
+            for (let r = range.s.r; r <= range.e.r; r++) {{
+                for (let c = range.s.c; c <= range.e.c; c++) {{
+                    const srcAddr = XLSX.utils.encode_cell({{ r: r, c: c }});
+                    const dstAddr = XLSX.utils.encode_cell({{ r: startRow + r, c: c }});
+                    if (tWs[srcAddr]) {{
+                        ws[dstAddr] = tWs[srcAddr];
+                    }}
+                }}
+            }}
+            if (tWs["!merges"]) {{
+                ws["!merges"] = ws["!merges"] || [];
+                tWs["!merges"].forEach(m => {{
+                    ws["!merges"].push({{
+                        s: {{ r: startRow + m.s.r, c: m.s.c }},
+                        e: {{ r: startRow + m.e.r, c: m.e.c }}
+                    }});
+                }});
+            }}
+            if (tWs["!cols"]) {{
+                ws["!cols"] = ws["!cols"] || [];
+                tWs["!cols"].forEach((colObj, idx) => {{
+                    const prev = ws["!cols"][idx] ? ws["!cols"][idx].wch : 8;
+                    ws["!cols"][idx] = {{ wch: Math.max(prev, colObj.wch) }};
+                }});
+            }}
+            return startRow + (range.e.r - range.s.r + 1);
+        }}
+
+        function _collectBlocks(node, blocks) {{
+            if (!node) return;
+            if (node.nodeType === Node.TEXT_NODE) {{
+                const txt = node.textContent.trim();
+                if (txt) blocks.push({{ type: "text", text: txt, bold: false }});
+                return;
+            }}
+            if (node.nodeType !== Node.ELEMENT_NODE) return;
+            const tag = node.tagName.toUpperCase();
+            if (tag === "SCRIPT" || tag === "STYLE") return;
+            if (tag === "TABLE") {{
+                blocks.push({{ type: "table", el: node }});
+                return;
+            }}
+            // Leaf block without nested tables
+            if (!node.querySelector("table")) {{
+                const lines = (node.innerText || "").split("\\n").map(l => l.trim()).filter(Boolean);
+                const isBold = /^H[1-6]$/.test(tag) || tag === "STRONG" || tag === "B" || parseInt(window.getComputedStyle(node).fontWeight, 10) >= 600;
+                lines.forEach(line => blocks.push({{ type: "text", text: line, bold: isBold }}));
+                return;
+            }}
+            Array.from(node.childNodes).forEach(child => _collectBlocks(child, blocks));
+        }}
+
         function exportExcel() {{
             try {{
                 showToast("Đang tạo file Excel...", "info");
@@ -936,20 +1071,61 @@ class OcrController(QObject):
                 }}
 
                 const wb = XLSX.utils.book_new();
+                const blocks = [];
+                _collectBlocks(container, blocks);
 
-                if (tables.length > 0) {{
-                    tables.forEach((table, index) => {{
-                        const ws = XLSX.utils.table_to_sheet(table);
-                        const sheetName = tables.length === 1 ? "Ket_Qua_OCR" : "Bang_" + (index + 1);
-                        XLSX.utils.book_append_sheet(wb, ws, sheetName);
-                    }});
+                // Sheet 1: Full document (titles + styled bordered tables)
+                const mainWs = {{}};
+                mainWs["!merges"] = [];
+                mainWs["!cols"] = [];
+                let curRow = 0;
+                let maxColCount = 1;
+
+                tables.forEach(t => {{
+                    const firstRow = t.querySelector("tr");
+                    if (firstRow) maxColCount = Math.max(maxColCount, firstRow.children.length);
+                }});
+
+                blocks.forEach(b => {{
+                    if (b.type === "text") {{
+                        const addr = XLSX.utils.encode_cell({{ r: curRow, c: 0 }});
+                        mainWs[addr] = {{
+                            t: "s",
+                            v: b.text,
+                            s: {{
+                                font: {{ name: "Arial", sz: 11, bold: b.bold, color: {{ rgb: "0F172A" }} }},
+                                alignment: {{ vertical: "center", horizontal: "left" }}
+                            }}
+                        }};
+                        if (maxColCount > 1) {{
+                            mainWs["!merges"].push({{ s: {{ r: curRow, c: 0 }}, e: {{ r: curRow, c: maxColCount - 1 }} }});
+                        }}
+                        curRow += 1;
+                    }} else if (b.type === "table") {{
+                        if (curRow > 0) curRow += 1;
+                        curRow = _appendStyledTableToSheet(mainWs, b.el, curRow, maxColCount);
+                        curRow += 1;
+                    }}
+                }});
+
+                if (curRow > 0) {{
+                    const finalCols = Math.max(maxColCount, (mainWs["!cols"] || []).length);
+                    mainWs["!ref"] = XLSX.utils.encode_range({{ s: {{ r: 0, c: 0 }}, e: {{ r: Math.max(0, curRow - 1), c: Math.max(0, finalCols - 1) }} }});
+                    if (tables.length === 0) {{
+                        mainWs["!cols"] = [{{ wch: 100 }}];
+                    }}
+                    XLSX.utils.book_append_sheet(wb, mainWs, "Ket_Qua_OCR");
                 }} else {{
-                    // Nếu tài liệu không có table, chuyển các dòng văn bản thành các hàng trong Excel
-                    const textLines = container.innerText.split("\\n").filter(l => l.trim().length > 0);
-                    const rows = textLines.map(line => [line]);
-                    const ws = XLSX.utils.aoa_to_sheet(rows);
-                    ws['!cols'] = [{{ wch: 100 }}];
-                    XLSX.utils.book_append_sheet(wb, ws, "Van_Ban_OCR");
+                    const wsEmpty = XLSX.utils.aoa_to_sheet([[""]]);
+                    XLSX.utils.book_append_sheet(wb, wsEmpty, "Ket_Qua_OCR");
+                }}
+
+                // If multiple tables exist, also add separate clean sheets Bang_1, Bang_2...
+                if (tables.length > 1) {{
+                    tables.forEach((table, index) => {{
+                        const ws = _styleTableSheet(table);
+                        XLSX.utils.book_append_sheet(wb, ws, "Bang_" + (index + 1));
+                    }});
                 }}
 
                 XLSX.writeFile(wb, 'Ket_Qua_OCR_' + new Date().toISOString().slice(0, 10) + '.xlsx');
